@@ -30,7 +30,10 @@ b5c639aa0ad4f1dce230721d.
 
 import os
 import sys
+from pathlib import Path
 
+# The placard text, kept as one literal so the file it writes is exactly
+# this sentence, byte for byte.
 LINE = (
     "Remote control for a television, 2026: a palm-sized slab of fifty "
     "buttons, of which its owner pressed four, used to summon moving "
@@ -39,7 +42,12 @@ LINE = (
 )
 
 
-def validate(text: str) -> str | None:
+def is_single_sentence(text: str) -> bool:
+    """One sentence means exactly one full stop, and it ends the line."""
+    return text.count(".") == 1 and text.endswith(".")
+
+
+def check_entry(text: str) -> str | None:
     """Return an error message if the entry line breaks a gate, else None.
 
     Gates, in order (all must pass before anything is written):
@@ -54,27 +62,30 @@ def validate(text: str) -> str | None:
         return "error: line must not be only whitespace"
     if "\n" in text or "\r" in text:
         return "error: entry must be a single line"
-    if text.count(".") != 1 or not text.endswith("."):
+    if not is_single_sentence(text):
         return "error: entry must be exactly one sentence"
     if not 1 <= len(text) <= 280:
         return f"error: entry must be 1-280 characters, got {len(text)}"
     return None
 
 
+def output_path() -> Path:
+    """Where the entry goes: $OUTPUT_DIR, else the grading default."""
+    return Path(os.environ.get("OUTPUT_DIR", "/output")) / "entry.txt"
+
+
 def main() -> int:
     text = LINE.strip()
-    error = validate(text)
+    error = check_entry(text)
     if error is not None:
         print(error, file=sys.stderr)
         return 1
 
-    out_dir = os.environ.get("OUTPUT_DIR", "/output")
-    os.makedirs(out_dir, exist_ok=True)
-    path = os.path.join(out_dir, "entry.txt")
+    path = output_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
     # newline="" keeps the file byte-for-byte identical to the validated
     # line: no trailing newline is added, no line ending is translated.
-    with open(path, "w", encoding="utf-8", newline="") as f:
-        f.write(text)
+    path.write_text(text, encoding="utf-8", newline="")
     print(f"wrote {path} ({len(text)} chars, {len(text.encode('utf-8'))} bytes)")
     print(text)
     return 0
